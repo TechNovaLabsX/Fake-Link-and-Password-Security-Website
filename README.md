@@ -3,7 +3,7 @@
 ## Live site and project report
 
 - [Open the live Vercel website](https://fake-link-password-security.vercel.app/)
-- [Download the Word project report](./docs/Project-Documentation.docx?raw=true)
+- [Download the Word project report](./docs/Fake%20Link%20and%20Password%20Security%20Website.docx?raw=true)
 
 Offline URL structure and password-pattern checks with normalized hostnames, URL comparison, and an on-device sample password generator.
 
