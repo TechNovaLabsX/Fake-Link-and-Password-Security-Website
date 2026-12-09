@@ -3,6 +3,11 @@ const MAX_URL=2048, MAX_SAMPLE=1024;
 function format(raw){if(typeof raw!=='string')return {error:'Enter a complete HTTP or HTTPS URL.'};if(raw.length>MAX_URL)return {error:'This address is longer than the supported limit.'};if(/[\u0000-\u0020\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\\]/u.test(raw.replace(/^ +| +$/g,'')))return {error:'The address contains a space, an invisible control character, or a backslash.'};const text=raw.replace(/^ +| +$/g,'');if(!/^https?:\/\/[^/?#]+/i.test(text))return {error:'Enter a complete HTTP or HTTPS URL.'};return {text}}
 function inspect(raw){const input=format(raw);if(input.error)return input;let url;try{url=new URL(input.text)}catch{return {error:'The browser could not parse this URL.'}}return summarize(url,input.text.split(/[/?#]/)[2])}
 function summarize(u,authority){const flags=[];const host=u.hostname;if(u.protocol==='http:')flags.push('The link uses unencrypted HTTP.');if(u.username||u.password||authority.includes('@'))flags.push('The link has a user-info field. The displayed host is the actual destination.');if(/^\d+\.\d+\.\d+\.\d+$/.test(host)||host.startsWith('['))flags.push('The destination is an IP address rather than a named host.');if(host.split('.').some(s=>s.startsWith('xn--')))flags.push('The host has an internationalized spelling. Compare it with the official host.');if(u.port)flags.push('The address uses a non-default port.');if(host.split('.').length>=5)flags.push('This is a long hostname. Compare its full spelling with the official address.');const names=[...u.searchParams.keys()].map(k=>k.toLowerCase().replace(/[\s_-]/g,''));const navigationFields=new Set(['url','redirect','redirecturl','redirecturi','return','returnto','returnurl','next','destination','dest','forward','target','goto','continue','link','callback','callbackurl']);const hasNavigationField=names.some(k=>navigationFields.has(k));if(hasNavigationField)flags.push('A query field name commonly associated with onward navigation is present. Its destination was not checked.');return {host,flags,structure:[['Scheme',u.protocol.replace(/:$/,'').toUpperCase()],['Normalized hostname',host],['Port',u.port||'Default for this scheme'],['Path segments',String(u.pathname.split('/').filter(Boolean).length)],['Query fields',String(names.length)],['Navigation-like field name',hasNavigationField?'Present':'Not detected'],['Fragment',u.hash?'Present':'None']]}}
+function nextLinkStep(result){
+ if(result.error)return 'Check that the address is complete without opening it. Try a reserved example for practice.';
+ if(result.flags.length)return 'Keep the unexpected link closed. Open the official app or your own bookmark, and confirm unusual requests through a separate trusted contact method.';
+ return 'No checked warning signs does not mean safe. If the link was unexpected, open the service independently and follow any browser warning.';
+}
 function graphemes(value){if(typeof Intl.Segmenter==='function')return [...new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(value)].map(x=>x.segment);return [...value]}
 function review(p){
  if(typeof p!=='string'||!p.length||p.length>MAX_SAMPLE)return {error:'Use a non-empty sample of up to 1,024 code units.',tips:[],metrics:[]};
@@ -28,9 +33,9 @@ el('link').onreset=()=>{el('link-out').hidden=true;el('dest').textContent='';lis
  const sampleList=[['HTTPS example','https://example.com/guide'],['Plain HTTP example','http://example.com/help'],['User-info example','https://example.com@example.invalid/help'],['Non-default port','https://example.org:8443/']];
  function tag(t,value){const n=document.createElement(t);n.textContent=value;return n}
  function motion(id){const target=el(id);target.classList.remove('transition-in');void target.offsetWidth;target.classList.add('transition-in')}
- function hostView(){const x=inspect(el('url').value);el('real-host').hidden=Boolean(x.error);el('host-highlight').textContent=x.host||'';if(!x.error)motion('real-host')}
+ function hostView(){const x=inspect(el('url').value);el('real-host').hidden=Boolean(x.error);el('host-highlight').textContent=x.host||'';el('link-next').textContent=nextLinkStep(x);el('link-next').hidden=false;el('checklist-jump').hidden=Boolean(x.error);if(!x.error)motion('real-host')}
  el('link').addEventListener('submit',hostView);
- function clearLinkDisplay(){el('link-out').hidden=true;el('dest').textContent='';el('flags').replaceChildren();el('real-host').hidden=true;el('host-highlight').textContent='';fields('structure-fields',[]);el('link-structure').hidden=true;el('link-structure').open=false}
+ function clearLinkDisplay(){el('link-next').textContent='';el('link-next').hidden=true;el('checklist-jump').hidden=true;el('link-out').hidden=true;el('dest').textContent='';el('flags').replaceChildren();el('real-host').hidden=true;el('host-highlight').textContent='';fields('structure-fields',[]);el('link-structure').hidden=true;el('link-structure').open=false}
  el('link').addEventListener('reset',clearLinkDisplay);el('url').addEventListener('input',clearLinkDisplay);
  el('sample').addEventListener('input',()=>{el('pw-out').hidden=true;el('rating').textContent='';el('tips').replaceChildren();fields('sample-metrics',[])});
  for(const [label,address] of sampleList){const b=tag('button',label);b.type='button';b.onclick=()=>{el('url').value=address;el('link').requestSubmit();el('url').focus()};el('samples').append(b)}
@@ -48,4 +53,61 @@ el('link').onreset=()=>{el('link-out').hidden=true;el('dest').textContent='';lis
  function checklistLines(list,marks){return list.map((t,i)=>(marks[i]?'[x] ':'[ ] ')+t).join('\n')}
  el('copy-checklist').onclick=async()=>{try{await navigator.clipboard.writeText('Suspicious-link checklist\n'+checklistLines(items,boxes.map(b=>b.checked)));el('checklist-note').textContent='Checklist copied. No pasted link or password was included.'}catch{el('checklist-note').textContent='Clipboard access is unavailable. You can print the checklist or select and copy its text manually.'}};
  el('print-checklist').onclick=()=>window.print();
+ let summary=null;
+ function clearSummary(){
+  summary=null;
+  el('download-structure-summary').disabled=true;
+  el('structure-save-status').textContent='';
+ }
+ el('link').addEventListener('submit',()=>{
+  clearSummary();
+  const parsed=inspect(el('url').value);
+  if(!parsed.error){
+   summary='Local structure assessment\nWarning signs counted: '+parsed.flags.length+
+     '\nThis text check cannot verify safety. Use a trusted bookmark, app, or independent contact method.\n';
+   el('download-structure-summary').disabled=false;
+  }
+ });
+ clearSummary();
+ el('url').addEventListener('input',clearSummary);
+ el('link').addEventListener('reset',clearSummary);
+ el('download-structure-summary').onclick=()=>{
+  if(!summary)return;
+  const objectUrl=URL.createObjectURL(new Blob([summary],{type:'text/plain;charset=utf-8'}));
+  try{
+   const file=document.createElement('a');
+   file.href=objectUrl;
+   file.download='redacted-link-assessment.txt';
+   file.click();
+   el('structure-save-status').textContent='Redacted text download requested.';
+  }finally{setTimeout(()=>URL.revokeObjectURL(objectUrl),1000)}
+ };
+ function updateChecklistProgress(){
+  const completed=boxes.filter(box=>box.checked).length;
+  el('checklist-progress').textContent=completed+' of '+boxes.length+' practice checklist steps checked.';
+ }
+ boxes.forEach(box=>box.addEventListener('change',updateChecklistProgress));updateChecklistProgress();
+ el('plan-length').onclick=()=>{
+  const raw=el('practice-length').value;
+  const count=/^\d{1,3}$/.test(raw)?Number(raw):-1;
+  el('length-plan-result').textContent=count<0||count>128?'Enter a whole number from 0 to 128.':
+   count<15?'Add '+(15-count)+' more '+(15-count===1?'character':'characters')+' to reach this practice target. Length alone does not establish strength.':
+   'The fictional length meets this practice target. Length alone does not establish strength or uniqueness.';
+ };
+ el('decision-answer').addEventListener('change',()=>{el('decision-result').textContent=''});
+ el('check-decision').onclick=()=>{
+  const choice=el('decision-answer').value;
+  el('decision-result').textContent=choice==='verify'?'Correct. Open the service independently and verify unexpected requests.':
+   choice==='trust'?'Try again. A local text check cannot confirm safety.':'Choose an answer first.';
+ };
+ el('clear-session').onclick=()=>{
+  for(const id of ['url','sample','known','candidate','decision-answer'])el(id).value='';
+  clearLinkDisplay();clearSummary();clearCompare();clearGenerated();
+  el('pw').onreset();
+  for(const box of boxes)box.checked=false;
+  updateChecklistProgress();
+  el('pw-length').value='20';el('practice-length').value='12';
+  for(const id of ['length-plan-result','decision-result','pw-note','checklist-note'])el(id).textContent='';
+  el('session-clear-result').textContent='This page’s entries are cleared. Downloads and clipboard content are unchanged.';
+ };
 })();
