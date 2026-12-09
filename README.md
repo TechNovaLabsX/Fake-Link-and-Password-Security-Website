@@ -78,3 +78,16 @@ For the Python command, open `http://localhost:8000`. Python serves the files on
 ## Scope and data notes
 
 A heuristic cannot certify a site as safe, inspect its reputation or network behavior, or prove a password has not been compromised.
+
+## Example checks
+
+| Sample | Expected output |
+| --- | --- |
+| `https://example.com/guide` | Host `example.com`; one path segment; no checked warning signals. This does not prove safety. |
+| `http://example.com/help` | Unencrypted HTTP warning. No request is sent. |
+| Compare `https://example.com/guide` and `https://example.com/help` | Host matches; path differs. |
+| Fictional password sample `aaaa-bbbb-cccc` | Repeated-character warning; the input clears when reviewed. Never paste a real password. |
+
+Run the offline synthetic checks with `node --test tests/fixtures.test.cjs`.
+
+Developed by Mr E HEMANATHAN
